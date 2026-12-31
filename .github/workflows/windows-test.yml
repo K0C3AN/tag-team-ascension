@@ -1,0 +1,31 @@
+name: Windows window test
+on:
+  push:
+    branches: ["k0s/project-thread-9syhkr"]
+permissions: { contents: read }
+concurrency: { group: windows-test, cancel-in-progress: true }
+jobs:
+  window:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults: { run: { working-directory: windows-test } }
+    steps:
+      - uses: actions/checkout@v5
+      - name: WebView2
+        shell: pwsh
+        run: |
+          $at = "${env:ProgramFiles(x86)}\Microsoft\EdgeWebView\Application"
+          if (Test-Path $at) { Get-ChildItem $at -Name } else {
+            Invoke-WebRequest "https://go.microsoft.com/fwlink/p/?LinkId=2124703" -OutFile "$env:TEMP\wv2.exe"
+            Start-Process "$env:TEMP\wv2.exe" -ArgumentList "/silent","/install" -Wait; Get-ChildItem $at -Name }
+          node --version; New-Item -ItemType Directory -Force C:\t | Out-Null
+      - name: Certificate
+        shell: bash
+        run: |
+          MSYS_NO_PATHCONV=1 openssl req -x509 -newkey rsa:2048 -nodes -keyout k.pem -out c.pem -days 3 -subj "/CN=*.trycloudflare.com" 2>/dev/null
+          openssl x509 -in c.pem -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | base64 > spki
+      - name: Test
+        run: node test.mjs
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: out, path: "C:\\t\\out", if-no-files-found: ignore }
